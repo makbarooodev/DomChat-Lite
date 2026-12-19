@@ -45,8 +45,11 @@ class DomChatApp:
         scroll=tk.Scrollbar(wrap,orient="vertical",command=self.canvas.yview)
         self.messages=tk.Frame(self.canvas,bg=BG)
         self.messages.bind("<Configure>",lambda e:self.canvas.configure(scrollregion=self.canvas.bbox("all")))
-        self.canvas.create_window((0,0),window=self.messages,anchor="nw")
+        self.messages_window=self.canvas.create_window((0,0),window=self.messages,anchor="nw")
+        self.canvas.bind("<Configure>",lambda event:self.canvas.itemconfigure(self.messages_window,width=event.width))
         self.canvas.configure(yscrollcommand=scroll.set)
+        self.empty_label=tk.Label(self.messages,text="Belum ada pesan. Kirim pesan dari Android atau mulai percakapan di sini.",bg=BG,fg=MUTED,font=("TkDefaultFont",11))
+        self.empty_label.pack(pady=28)
         self.canvas.pack(side="left",fill="both",expand=True)
         scroll.pack(side="right",fill="y")
         compose=tk.Frame(self.root,bg=PANEL,padx=14,pady=12)
@@ -152,6 +155,10 @@ class DomChatApp:
         self.root.after(100,self.process_events)
 
     def render(self,rows):
+        if rows and self.empty_label.winfo_manager():
+            self.empty_label.pack_forget()
+        elif not rows and not self.empty_label.winfo_manager():
+            self.empty_label.pack(pady=28)
         for msg in rows:
             mid=msg.get("id")
             if not mid or mid in self.last_ids:
