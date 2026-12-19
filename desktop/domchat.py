@@ -2,7 +2,7 @@
 """DomChat Lite desktop client."""
 import base64, json, mimetypes, os, queue, socket, struct, threading, tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, messagebox
+from tkinter import filedialog, messagebox, ttk
 from datetime import datetime
 
 DISCOVERY_PORT=57344
@@ -42,7 +42,7 @@ class DomChatApp:
         wrap=tk.Frame(self.root,bg=BG,padx=18,pady=14)
         wrap.pack(fill="both",expand=True)
         self.canvas=tk.Canvas(wrap,bg=BG,highlightthickness=0)
-        scroll=tk.Scrollbar(wrap,orient="vertical",command=self.canvas.yview)
+        scroll=ttk.Scrollbar(wrap,orient="vertical",command=self.canvas.yview)
         self.messages=tk.Frame(self.canvas,bg=BG)
         self.messages.bind("<Configure>",lambda e:self.canvas.configure(scrollregion=self.canvas.bbox("all")))
         self.messages_window=self.canvas.create_window((0,0),window=self.messages,anchor="nw")
