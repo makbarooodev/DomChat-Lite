@@ -34,7 +34,7 @@ class DomChatApp:
     def build_ui(self):
         top=tk.Frame(self.root,bg=PANEL,padx=22,pady=15)
         top.pack(fill="x")
-        tk.Label(top,text="☎",bg=PANEL,fg=PURPLE,font=("TkDefaultFont",28,"bold")).pack(side="left",padx=(0,10))
+        tk.Label(top,text="DC",bg=PANEL,fg=PURPLE,font=("TkDefaultFont",28,"bold")).pack(side="left",padx=(0,10))
         tk.Label(top,text="DomChat Lite",bg=PANEL,fg=TEXT,font=("TkDefaultFont",19,"bold")).pack(side="left")
         self.status=tk.Label(top,text="Mencari perangkat LAN…",bg=PANEL,fg=MUTED)
         self.status.pack(side="left",padx=18)
@@ -57,12 +57,18 @@ class DomChatApp:
         self.entry=tk.Entry(compose,bg="#25283a",fg=TEXT,insertbackground=TEXT,relief="flat",font=("TkDefaultFont",12))
         self.entry.pack(side="left",fill="x",expand=True,ipady=12,padx=(0,8))
         self.entry.bind("<Return>",lambda e:self.send())
-        tk.Button(compose,text="📎",command=self.pick_file,bg="#302b48",fg=TEXT,relief="flat",font=("TkDefaultFont",14),padx=12,pady=7).pack(side="left",padx=4)
-        tk.Button(compose,text="🙂",command=self.add_emoji,bg="#302b48",fg=TEXT,relief="flat",font=("TkDefaultFont",14),padx=12,pady=7).pack(side="left",padx=4)
+        tk.Button(compose,text="Lampirkan",command=self.pick_file,bg="#302b48",fg=TEXT,relief="flat",padx=10,pady=9).pack(side="left",padx=4)
+        self.face_button=tk.Menubutton(compose,text=":) Emotikon",bg="#302b48",fg=TEXT,relief="flat",padx=10,pady=9)
+        self.face_menu=tk.Menu(self.face_button,tearoff=0,bg="#25283a",fg=TEXT,activebackground=PURPLE,activeforeground="white")
+        for face in (":)",":D",";)","<3",":(",":P","B)","o_O","^_^"):
+            self.face_menu.add_command(label=face,command=lambda value=face:self.add_emoji(value))
+        self.face_button.configure(menu=self.face_menu)
+        self.face_button.pack(side="left",padx=4)
         tk.Button(compose,text="Kirim",command=self.send,bg=PURPLE,fg="white",relief="flat",padx=20,pady=10).pack(side="right",padx=(8,0))
 
-    def add_emoji(self):
-        self.entry.insert("insert","😊")
+    def add_emoji(self,value=":)"):
+        self.entry.insert("insert",value)
+        self.entry.focus_set()
 
     def request(self,payload):
         if not self.host:
