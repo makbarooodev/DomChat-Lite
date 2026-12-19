@@ -17,30 +17,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - run: gradle assembleDebug
+      - name: Build APK
+        run: gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: DomChat-Android-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
+          path: app/build/outputs/apk/debug/*.apk
   debian:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Build Debian package
         run: |
-          set -e
-          root="$RUNNER_TEMP/domchat"
-          install -d "$root/DEBIAN" "$root/usr/lib/domchat" "$root/usr/bin"
-          install -m 0644 server/server.py "$root/usr/lib/domchat/server.py"
-          install -m 0644 desktop/domchat.py "$root/usr/lib/domchat/domchat.py"
-          install -m 0755 desktop/domchat "$root/usr/bin/domchat"
-          printf '%s\n' 'Package: domchat' 'Version: 1.0.0' 'Section: net' 'Priority: optional' 'Architecture: all' 'Depends: python3, python3-tk, python3-websocket, python3-websockets' 'Maintainer: DomChat Project' 'Description: Local Wi-Fi messenger for Android and Debian' > "$root/DEBIAN/control"
-          dpkg-deb --build --root-owner-group "$root" "$RUNNER_TEMP/domchat.deb"
+          mkdir -p pkg/DEBIAN pkg/usr/share/domchat pkg/usr/bin
+          cp debian/control pkg/DEBIAN/control
+          cp server/server.py pkg/usr/share/domchat/server.py
+          cp desktop/domchat.py pkg/usr/share/domchat/domchat.py
+          cp desktop/domchat pkg/usr/bin/domchat
+          cat > pkg/usr/bin/domchat-server <<'EOF'
+          #!/bin/sh
+          exec /usr/bin/python3 /usr/share/domchat/server.py "$@"
+          EOF
+          chmod 755 pkg/usr/bin/domchat pkg/usr/bin/domchat-server
+          dpkg-deb --build pkg DomChat.deb
       - uses: actions/upload-artifact@v4
         with:
           name: DomChat-Debian-DEB
-          path: ${{ runner.temp }}/domchat.deb
-          if-no-files-found: error
-          retention-days: 14
+          path: DomChat.deb
