@@ -9,6 +9,7 @@ import androidx.compose.runtime.*
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -28,6 +29,20 @@ class MainActivity : ComponentActivity() {
             var server by remember { mutableStateOf<ServerAddress?>(null) }
             var status by remember { mutableStateOf("Belum terhubung ke server") }
             var messages by remember { mutableStateOf(database.all()) }
+
+            LaunchedEffect(server) {
+                val target = server ?: return@LaunchedEffect
+                while (true) {
+                    try {
+                        ChatConnection(target).fetchMessages().forEach(database::save)
+                        messages = database.all()
+                        status = "Terhubung: ${target.host}"
+                    } catch (e: Exception) {
+                        status = "Koneksi terputus: ${e.message ?: "mencoba lagi"}"
+                    }
+                    delay(2000)
+                }
+            }
 
             MaterialTheme(colorScheme = darkColorScheme()) {
                 ChatScreen(
