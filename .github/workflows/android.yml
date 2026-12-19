@@ -61,6 +61,8 @@ jobs:
           Priority: optional
           Architecture: all
           Depends: python3, python3-tk, systemd
+          Conflicts: domchat-lite-server
+          Replaces: domchat-lite-server
           Maintainer: DomChat Lite Project <noreply@github.com>
           Description: DomChat Lite LAN desktop chat application
            Desktop messenger for Debian with automatic LAN discovery.
