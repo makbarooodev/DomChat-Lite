@@ -1,159 +1,149 @@
 #!/usr/bin/env python3
-"""DomChat Lite desktop client for Debian."""
-import json
-import socket
-import struct
-import threading
-import tkinter as tk
-from tkinter import messagebox
+"""DomChat Lite desktop client."""
+import base64, json, mimetypes, os, socket, struct, threading, tkinter as tk
+from pathlib import Path
+from tkinter import filedialog, messagebox
 from datetime import datetime
 
-DISCOVERY_PORT = 57344
-CHAT_PORT = 36533
-MAX_FRAME = 65536
-BG = "#11131b"
-PANEL = "#191c27"
-CARD = "#222635"
-TEXT = "#f2f3f7"
-MUTED = "#9aa1b5"
-ACCENT = "#8b7cff"
+DISCOVERY_PORT=57344
+CHAT_PORT=36533
+MAX_FRAME=18*1024*1024
+BG="#10111a"; PANEL="#191b29"; TEXT="#f5f4ff"; MUTED="#9b9bb3"
+PURPLE="#8b5cf6"; INCOMING="#242638"; OUTGOING="#5636a6"
 
 class DomChatApp:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("DomChat Lite")
-        self.root.geometry("900x620")
-        self.root.minsize(640, 460)
-        self.root.configure(bg=BG)
-        self.host = None
-        self.name = socket.gethostname()
-        self.last_ids = set()
-        self.build_ui()
-        self.root.after(500, self.discover)
-        self.root.after(1800, self.refresh_loop)
+    def __init__(self,root):
+        self.root=root; self.root.title("DomChat Lite"); self.root.geometry("940x680"); self.root.minsize(680,480)
+        self.root.configure(bg=BG); self.host=None; self.name=socket.gethostname(); self.last_ids=set()
+        self.downloads=Path.home()/"Downloads"/"DomChat Lite"; self.downloads.mkdir(parents=True,exist_ok=True)
+        self.build_ui(); self.root.after(400,self.discover); self.root.after(1800,self.refresh_loop)
 
     def build_ui(self):
-        top = tk.Frame(self.root, bg=PANEL, padx=22, pady=16)
-        top.pack(fill="x")
-        tk.Label(top, text="DomChat", bg=PANEL, fg=TEXT,
-                 font=("TkDefaultFont", 20, "bold")).pack(side="left")
-        self.status = tk.Label(top, text="Mencari server LAN…", bg=PANEL, fg=MUTED)
-        self.status.pack(side="left", padx=18)
-        tk.Button(top, text="Cari perangkat", command=self.discover,
-                  bg=CARD, fg=TEXT, relief="flat", padx=12, pady=7).pack(side="right")
+        top=tk.Frame(self.root,bg=PANEL,padx=22,pady=15); top.pack(fill="x")
+        tk.Label(top,text="☎",bg=PANEL,fg=PURPLE,font=("TkDefaultFont",28,"bold")).pack(side="left",padx=(0,10))
+        tk.Label(top,text="DomChat Lite",bg=PANEL,fg=TEXT,font=("TkDefaultFont",19,"bold")).pack(side="left")
+        self.status=tk.Label(top,text="Mencari perangkat LAN…",bg=PANEL,fg=MUTED); self.status.pack(side="left",padx=18)
+        tk.Button(top,text="Cari perangkat",command=self.discover,bg="#29263d",fg=TEXT,relief="flat",padx=12,pady=7).pack(side="right")
+        wrap=tk.Frame(self.root,bg=BG,padx=18,pady=14); wrap.pack(fill="both",expand=True)
+        self.canvas=tk.Canvas(wrap,bg=BG,highlightthickness=0); scroll=tk.Scrollbar(wrap,orient="vertical",command=self.canvas.yview)
+        self.messages=tk.Frame(self.canvas,bg=BG); self.messages.bind("<Configure>",lambda e:self.canvas.configure(scrollregion=self.canvas.bbox("all")))
+        self.canvas.create_window((0,0),window=self.messages,anchor="nw"); self.canvas.configure(yscrollcommand=scroll.set)
+        self.canvas.pack(side="left",fill="both",expand=True); scroll.pack(side="right",fill="y")
+        compose=tk.Frame(self.root,bg=PANEL,padx=14,pady=12); compose.pack(fill="x")
+        self.entry=tk.Entry(compose,bg="#25283a",fg=TEXT,insertbackground=TEXT,relief="flat",font=("TkDefaultFont",12))
+        self.entry.pack(side="left",fill="x",expand=True,ipady=12,padx=(0,8)); self.entry.bind("<Return>",lambda e:self.send())
+        tk.Button(compose,text="📎",command=self.pick_file,bg="#302b48",fg=TEXT,relief="flat",font=("TkDefaultFont",14),padx=12,pady=7).pack(side="left",padx=4)
+        tk.Button(compose,text="🙂",command=self.add_emoji,bg="#302b48",fg=TEXT,relief="flat",font=("TkDefaultFont",14),padx=12,pady=7).pack(side="left",padx=4)
+        tk.Button(compose,text="Kirim",command=self.send,bg=PURPLE,fg="white",relief="flat",padx=20,pady=10).pack(side="right",padx=(8,0))
 
-        body = tk.Frame(self.root, bg=BG, padx=18, pady=16)
-        body.pack(fill="both", expand=True)
-        self.chat = tk.Text(body, bg=BG, fg=TEXT, insertbackground=TEXT,
-                            relief="flat", wrap="word", padx=12, pady=12,
-                            font=("TkDefaultFont", 11), state="disabled")
-        self.chat.pack(fill="both", expand=True)
-        self.chat.tag_configure("sender", foreground=ACCENT, font=("TkDefaultFont", 10, "bold"))
-        self.chat.tag_configure("body", foreground=TEXT, lmargin1=10, lmargin2=10, spacing3=12)
-        self.chat.tag_configure("time", foreground=MUTED, font=("TkDefaultFont", 8))
+    def add_emoji(self):
+        self.entry.insert("insert","😊")
 
-        compose = tk.Frame(self.root, bg=PANEL, padx=16, pady=14)
-        compose.pack(fill="x")
-        self.entry = tk.Entry(compose, bg=CARD, fg=TEXT, insertbackground=TEXT,
-                              relief="flat", font=("TkDefaultFont", 11))
-        self.entry.pack(side="left", fill="x", expand=True, ipady=11, padx=(0, 10))
-        self.entry.bind("<Return>", lambda _event: self.send())
-        tk.Button(compose, text="Kirim", command=self.send, bg=ACCENT,
-                  fg="white", relief="flat", padx=20, pady=9).pack(side="right")
-
-    def request(self, payload):
-        if not self.host:
-            raise ConnectionError("Server belum ditemukan")
-        raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        with socket.create_connection((self.host, CHAT_PORT), timeout=4) as conn:
-            conn.settimeout(4)
-            conn.sendall(struct.pack(">I", len(raw)) + raw)
-            size = struct.unpack(">I", self.read_exact(conn, 4))[0]
-            if not 1 <= size <= MAX_FRAME:
-                raise ValueError("Respons server tidak valid")
-            return json.loads(self.read_exact(conn, size).decode("utf-8"))
+    def request(self,payload):
+        if not self.host: raise ConnectionError("Server belum ditemukan")
+        raw=json.dumps(payload,ensure_ascii=False).encode()
+        with socket.create_connection((self.host,CHAT_PORT),timeout=8) as conn:
+            conn.settimeout(15); conn.sendall(struct.pack(">I",len(raw))+raw)
+            size=struct.unpack(">I",self.read_exact(conn,4))[0]
+            if not 1<=size<=MAX_FRAME: raise ValueError("Respons server tidak valid")
+            return json.loads(self.read_exact(conn,size).decode())
 
     @staticmethod
-    def read_exact(conn, size):
-        chunks = []
+    def read_exact(conn,size):
+        parts=[]
         while size:
-            part = conn.recv(size)
-            if not part:
-                raise ConnectionError("Koneksi terputus")
-            chunks.append(part)
-            size -= len(part)
-        return b"".join(chunks)
+            part=conn.recv(size)
+            if not part: raise ConnectionError("Koneksi terputus")
+            parts.append(part); size-=len(part)
+        return b"".join(parts)
 
     def discover(self):
-        self.status.config(text="Mencari server LAN…")
+        self.status.config(text="Mencari perangkat LAN…")
         def work():
-            found = None
+            found=None
             try:
-                with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
-                    sock.settimeout(1.5)
-                    sock.sendto(b"DOMCHAT_DISCOVER_V1", ("255.255.255.255", DISCOVERY_PORT))
-                    data, addr = sock.recvfrom(128)
-                    if data == b"DOMCHAT_SERVER_V1":
-                        found = addr[0]
-            except OSError:
-                pass
-            self.root.after(0, lambda: self.set_host(found))
-        threading.Thread(target=work, daemon=True).start()
+                with socket.socket(socket.AF_INET,socket.SOCK_DGRAM) as s:
+                    s.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1); s.settimeout(1.5)
+                    s.sendto(b"DOMCHAT_DISCOVER_V1",("255.255.255.255",DISCOVERY_PORT))
+                    data,addr=s.recvfrom(128)
+                    if data==b"DOMCHAT_SERVER_V1": found=addr[0]
+            except OSError: pass
+            self.root.after(0,lambda:self.set_host(found))
+        threading.Thread(target=work,daemon=True).start()
 
-    def set_host(self, host):
-        if host:
-            self.host = host
-            self.status.config(text=f"Terhubung ke {host}")
-            self.refresh()
-        else:
-            self.status.config(text="Server tidak ditemukan • pastikan satu Wi-Fi")
+    def set_host(self,host):
+        self.host=host
+        self.status.config(text=f"Terhubung • {host}" if host else "Server tidak ditemukan • periksa Wi-Fi")
+        if host:self.refresh()
 
     def refresh_loop(self):
-        if self.host:
-            self.refresh()
-        self.root.after(2000, self.refresh_loop)
+        if self.host:self.refresh()
+        self.root.after(2200,self.refresh_loop)
 
     def refresh(self):
         def work():
             try:
-                result = self.request({"type": "history"})
-                messages = result.get("messages", [])
-                self.root.after(0, lambda: self.render(messages))
+                rows=self.request({"type":"history"}).get("messages",[])
+                self.root.after(0,lambda:self.render(rows))
             except Exception as exc:
-                error = str(exc)
-                self.root.after(0, lambda: self.status.config(text=f"Koneksi bermasalah: {error}"))
-        threading.Thread(target=work, daemon=True).start()
+                error=str(exc); self.root.after(0,lambda:self.status.config(text=f"Koneksi bermasalah: {error}"))
+        threading.Thread(target=work,daemon=True).start()
 
-    def render(self, messages):
-        fresh = [m for m in messages if m.get("id") not in self.last_ids]
-        if not fresh:
-            return
-        self.chat.config(state="normal")
-        for msg in fresh:
-            self.last_ids.add(msg.get("id"))
-            stamp = datetime.fromtimestamp(msg.get("timestamp", 0) / 1000).strftime("%H:%M")
-            self.chat.insert("end", f'{msg.get("sender", "Unknown")}  ', "sender")
-            self.chat.insert("end", f'{stamp}\n', "time")
-            self.chat.insert("end", f'{msg.get("text", "")}\n\n', "body")
-        self.chat.see("end")
-        self.chat.config(state="disabled")
+    def render(self,rows):
+        for msg in rows:
+            mid=msg.get("id")
+            if mid in self.last_ids:continue
+            self.last_ids.add(mid); own=msg.get("sender")==self.name
+            outer=tk.Frame(self.messages,bg=BG); outer.pack(fill="x",pady=5,padx=4)
+            side="right" if own else "left"
+            bubble=tk.Frame(outer,bg=OUTGOING if own else INCOMING,padx=13,pady=9)
+            bubble.pack(side=side,anchor=side)
+            tk.Label(bubble,text=msg.get("sender","Unknown"),bg=bubble["bg"],fg="#c4b5fd" if own else "#a5b4fc",font=("TkDefaultFont",9,"bold")).pack(anchor="w")
+            if msg.get("text"):tk.Label(bubble,text=msg["text"],bg=bubble["bg"],fg=TEXT,wraplength=520,justify="left",font=("TkDefaultFont",11)).pack(anchor="w",pady=(3,2))
+            att=msg.get("attachment")
+            if att:
+                label=f"📎 {att['filename']} • {att['size']//1024} KB"
+                tk.Button(bubble,text=label,command=lambda a=att:self.download(a),bg="#37314e",fg=TEXT,relief="flat",anchor="w").pack(anchor="w",pady=4)
+            stamp=datetime.fromtimestamp(msg.get("timestamp",0)/1000).strftime("%H:%M")
+            tk.Label(bubble,text=stamp,bg=bubble["bg"],fg=MUTED,font=("TkDefaultFont",8)).pack(anchor="e")
+        self.canvas.update_idletasks(); self.canvas.yview_moveto(1)
 
     def send(self):
-        body = self.entry.get().strip()
-        if not body:
-            return
-        self.entry.delete(0, "end")
+        body=self.entry.get().strip()
+        if not body:return
+        self.entry.delete(0,"end")
+        def work():
+            try:self.request({"type":"message","sender":self.name,"text":body}); self.refresh()
+            except Exception as exc:
+                error=str(exc); self.root.after(0,lambda:messagebox.showerror("DomChat Lite",error))
+        threading.Thread(target=work,daemon=True).start()
+
+    def pick_file(self):
+        path=filedialog.askopenfilename()
+        if not path:return
         def work():
             try:
-                self.request({"type": "message", "sender": self.name, "text": body})
+                p=Path(path); raw=p.read_bytes()
+                if len(raw)>12*1024*1024:raise ValueError("Ukuran maksimal file 12 MB")
+                self.request({"type":"upload","sender":self.name,"filename":p.name,
+                              "mime":mimetypes.guess_type(p.name)[0] or "application/octet-stream",
+                              "data":base64.b64encode(raw).decode()})
                 self.refresh()
             except Exception as exc:
-                error = str(exc)
-                self.root.after(0, lambda: messagebox.showerror("DomChat Lite", error))
-        threading.Thread(target=work, daemon=True).start()
+                error=str(exc); self.root.after(0,lambda:messagebox.showerror("Gagal mengirim file",error))
+        threading.Thread(target=work,daemon=True).start()
 
-if __name__ == "__main__":
-    root = tk.Tk()
-    DomChatApp(root)
-    root.mainloop()
+    def download(self,att):
+        def work():
+            try:
+                result=self.request({"type":"download","id":att["id"]})
+                safe=Path(result["filename"]).name; target=self.downloads/safe
+                if target.exists():target=self.downloads/(target.stem+"-"+att["id"][:8]+target.suffix)
+                target.write_bytes(base64.b64decode(result["data"]))
+                self.root.after(0,lambda:messagebox.showinfo("File tersimpan",str(target)))
+            except Exception as exc:
+                error=str(exc); self.root.after(0,lambda:messagebox.showerror("Unduh gagal",error))
+        threading.Thread(target=work,daemon=True).start()
+
+if __name__=="__main__":
+    root=tk.Tk(); DomChatApp(root); root.mainloop()

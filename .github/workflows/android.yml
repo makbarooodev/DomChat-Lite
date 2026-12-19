@@ -47,16 +47,16 @@ jobs:
           install -d "$PACKAGE_ROOT/DEBIAN"
           install -d "$PACKAGE_ROOT/usr/lib/domchat-lite"
           install -d "$PACKAGE_ROOT/usr/bin"
-          install -d "$PACKAGE_ROOT/usr/share/applications"
+          install -d "$PACKAGE_ROOT/usr/share/applications"\n          install -d "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps"
           install -d "$PACKAGE_ROOT/lib/systemd/system"
           install -m 0644 server/server.py "$PACKAGE_ROOT/usr/lib/domchat-lite/server.py"
           install -m 0644 desktop/domchat.py "$PACKAGE_ROOT/usr/lib/domchat-lite/domchat.py"
           install -m 0755 desktop/domchat-lite "$PACKAGE_ROOT/usr/bin/domchat-lite"
-          install -m 0644 desktop/domchat-lite.desktop "$PACKAGE_ROOT/usr/share/applications/domchat-lite.desktop"
+          install -m 0644 desktop/domchat-lite.desktop "$PACKAGE_ROOT/usr/share/applications/domchat-lite.desktop"\n          install -m 0644 desktop/domchat-lite.svg "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/domchat-lite.svg"
           install -m 0644 server/domchat-lite.service "$PACKAGE_ROOT/lib/systemd/system/domchat-lite.service"
           cat > "$PACKAGE_ROOT/DEBIAN/control" <<'EOF'
           Package: domchat-lite
-          Version: 1.1.0
+          Version: 1.2.0
           Section: net
           Priority: optional
           Architecture: all
