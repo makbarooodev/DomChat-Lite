@@ -5,7 +5,7 @@ import socket
 import struct
 import threading
 import tkinter as tk
-from tkinter import messagebox, simpledialog
+from tkinter import messagebox
 from datetime import datetime
 
 DISCOVERY_PORT = 57344
@@ -68,8 +68,7 @@ class DomChatApp:
         with socket.create_connection((self.host, CHAT_PORT), timeout=4) as conn:
             conn.settimeout(4)
             conn.sendall(struct.pack(">I", len(raw)) + raw)
-            header = self.read_exact(conn, 4)
-            size = struct.unpack(">I", header)[0]
+            size = struct.unpack(">I", self.read_exact(conn, 4))[0]
             if not 1 <= size <= MAX_FRAME:
                 raise ValueError("Respons server tidak valid")
             return json.loads(self.read_exact(conn, size).decode("utf-8"))
@@ -122,7 +121,8 @@ class DomChatApp:
                 messages = result.get("messages", [])
                 self.root.after(0, lambda: self.render(messages))
             except Exception as exc:
-                self.root.after(0, lambda: self.status.config(text=f"Koneksi bermasalah: {exc}"))
+                error = str(exc)
+                self.root.after(0, lambda: self.status.config(text=f"Koneksi bermasalah: {error}"))
         threading.Thread(target=work, daemon=True).start()
 
     def render(self, messages):
@@ -149,7 +149,8 @@ class DomChatApp:
                 self.request({"type": "message", "sender": self.name, "text": body})
                 self.refresh()
             except Exception as exc:
-                self.root.after(0, lambda: messagebox.showerror("DomChat Lite", str(exc)))
+                error = str(exc)
+                self.root.after(0, lambda: messagebox.showerror("DomChat Lite", error))
         threading.Thread(target=work, daemon=True).start()
 
 if __name__ == "__main__":
