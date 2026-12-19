@@ -1,4 +1,4 @@
-name: Build DomChat Lite APK
+name: Build DomChat Lite
 
 on:
   push:
@@ -9,7 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  android:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -19,8 +20,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Gradle
+      - name: Set up Gradle 8.13
         uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Upload APK artifact
@@ -28,5 +31,80 @@ jobs:
         with:
           name: DomChat-Lite-debug
           path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  debian:
+    name: Build Debian server package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Build .deb package
+        run: |
+          set -euo pipefail
+          PACKAGE_ROOT="$RUNNER_TEMP/domchat-lite-server"
+          install -d "$PACKAGE_ROOT/DEBIAN"
+          install -d "$PACKAGE_ROOT/usr/lib/domchat-lite"
+          install -d "$PACKAGE_ROOT/lib/systemd/system"
+          install -m 0644 server/server.py "$PACKAGE_ROOT/usr/lib/domchat-lite/server.py"
+          install -m 0644 server/domchat-lite.service "$PACKAGE_ROOT/lib/systemd/system/domchat-lite.service"
+          cat > "$PACKAGE_ROOT/DEBIAN/control" <<'EOF'
+          Package: domchat-lite-server
+          Version: 1.0.0
+          Section: net
+          Priority: optional
+          Architecture: all
+          Depends: python3, systemd
+          Maintainer: DomChat Lite Project <noreply@github.com>
+          Description: DomChat Lite LAN chat server
+           Python and SQLite server for the DomChat Lite Android client.
+           Discovers servers over UDP and exchanges messages over TCP.
+          EOF
+          cat > "$PACKAGE_ROOT/DEBIAN/postinst" <<'EOF'
+          #!/bin/sh
+          set -e
+          if ! getent group domchat >/dev/null 2>&1; then
+            addgroup --system domchat
+          fi
+          if ! getent passwd domchat >/dev/null 2>&1; then
+            adduser --system --ingroup domchat --no-create-home --home /var/lib/domchat-lite --shell /usr/sbin/nologin domchat
+          fi
+          install -d -o domchat -g domchat -m 0750 /var/lib/domchat-lite
+          if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload || true
+            systemctl enable domchat-lite.service || true
+            systemctl restart domchat-lite.service || systemctl start domchat-lite.service || true
+          fi
+          exit 0
+          EOF
+          cat > "$PACKAGE_ROOT/DEBIAN/prerm" <<'EOF'
+          #!/bin/sh
+          set -e
+          if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
+            if command -v systemctl >/dev/null 2>&1; then
+              systemctl stop domchat-lite.service || true
+              systemctl disable domchat-lite.service || true
+            fi
+          fi
+          exit 0
+          EOF
+          cat > "$PACKAGE_ROOT/DEBIAN/postrm" <<'EOF'
+          #!/bin/sh
+          set -e
+          if command -v systemctl >/dev/null 2>&1; then
+            systemctl daemon-reload || true
+          fi
+          exit 0
+          EOF
+          chmod 0755 "$PACKAGE_ROOT/DEBIAN/postinst" "$PACKAGE_ROOT/DEBIAN/prerm" "$PACKAGE_ROOT/DEBIAN/postrm"
+          dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$RUNNER_TEMP/domchat-lite-server.deb"
+          dpkg-deb --info "$RUNNER_TEMP/domchat-lite-server.deb"
+          dpkg-deb --contents "$RUNNER_TEMP/domchat-lite-server.deb"
+      - name: Upload Debian package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DomChat-Lite-server-deb
+          path: ${{ runner.temp }}/domchat-lite-server.deb
           if-no-files-found: error
           retention-days: 14
