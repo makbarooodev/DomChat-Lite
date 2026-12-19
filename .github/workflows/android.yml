@@ -1,119 +1,46 @@
-name: Build DomChat Lite
-
+name: Build DomChat
 on:
   push:
-    branches: [main, debian-desktop-chat]
+    branches: [main]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   android:
-    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Set up Gradle 8.13
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.13'
-      - name: Build debug APK
-        run: gradle assembleDebug
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
+          gradle-version: '8.9'
+      - run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
-          name: DomChat-Lite-debug
+          name: DomChat-Android-APK
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
-
   debian:
-    name: Build Debian desktop application
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Build .deb package
+      - uses: actions/checkout@v4
+      - name: Build Debian package
         run: |
-          set -euo pipefail
-          PACKAGE_ROOT="$RUNNER_TEMP/domchat-lite"
-          install -d "$PACKAGE_ROOT/DEBIAN"
-          install -d "$PACKAGE_ROOT/usr/lib/domchat-lite"
-          install -d "$PACKAGE_ROOT/usr/bin"
-          install -d "$PACKAGE_ROOT/usr/share/applications"
-          install -d "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps"
-          install -d "$PACKAGE_ROOT/lib/systemd/system"
-          install -m 0644 server/server.py "$PACKAGE_ROOT/usr/lib/domchat-lite/server.py"
-          install -m 0644 desktop/domchat.py "$PACKAGE_ROOT/usr/lib/domchat-lite/domchat.py"
-          install -m 0755 desktop/domchat-lite "$PACKAGE_ROOT/usr/bin/domchat-lite"
-          install -m 0644 desktop/domchat-lite.desktop "$PACKAGE_ROOT/usr/share/applications/domchat-lite.desktop"
-          install -m 0644 desktop/domchat-lite.svg "$PACKAGE_ROOT/usr/share/icons/hicolor/scalable/apps/domchat-lite.svg"
-          install -m 0644 server/domchat-lite.service "$PACKAGE_ROOT/lib/systemd/system/domchat-lite.service"
-          cat > "$PACKAGE_ROOT/DEBIAN/control" <<'EOF'
-          Package: domchat-lite
-          Version: 1.2.0
-          Section: net
-          Priority: optional
-          Architecture: all
-          Depends: python3, python3-tk, systemd
-          Conflicts: domchat-lite-server
-          Replaces: domchat-lite-server
-          Maintainer: DomChat Lite Project <noreply@github.com>
-          Description: DomChat Lite LAN desktop chat application
-           Desktop messenger for Debian with automatic LAN discovery.
-           Includes the local message service and shared SQLite history.
-          EOF
-          cat > "$PACKAGE_ROOT/DEBIAN/postinst" <<'EOF'
-          #!/bin/sh
           set -e
-          if ! getent group domchat >/dev/null 2>&1; then
-            addgroup --system domchat
-          fi
-          if ! getent passwd domchat >/dev/null 2>&1; then
-            adduser --system --ingroup domchat --no-create-home --home /var/lib/domchat-lite --shell /usr/sbin/nologin domchat
-          fi
-          install -d -o domchat -g domchat -m 0750 /var/lib/domchat-lite
-          if command -v systemctl >/dev/null 2>&1; then
-            systemctl daemon-reload || true
-            systemctl enable domchat-lite.service || true
-            systemctl restart domchat-lite.service || systemctl start domchat-lite.service || true
-          fi
-          exit 0
-          EOF
-          cat > "$PACKAGE_ROOT/DEBIAN/prerm" <<'EOF'
-          #!/bin/sh
-          set -e
-          if [ "$1" = remove ] || [ "$1" = deconfigure ]; then
-            if command -v systemctl >/dev/null 2>&1; then
-              systemctl stop domchat-lite.service || true
-              systemctl disable domchat-lite.service || true
-            fi
-          fi
-          exit 0
-          EOF
-          cat > "$PACKAGE_ROOT/DEBIAN/postrm" <<'EOF'
-          #!/bin/sh
-          set -e
-          if command -v systemctl >/dev/null 2>&1; then
-            systemctl daemon-reload || true
-          fi
-          exit 0
-          EOF
-          chmod 0755 "$PACKAGE_ROOT/DEBIAN/postinst" "$PACKAGE_ROOT/DEBIAN/prerm" "$PACKAGE_ROOT/DEBIAN/postrm"
-          dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$RUNNER_TEMP/domchat-lite.deb"
-          dpkg-deb --info "$RUNNER_TEMP/domchat-lite.deb"
-          dpkg-deb --contents "$RUNNER_TEMP/domchat-lite.deb"
-      - name: Upload Debian desktop package
-        uses: actions/upload-artifact@v4
+          root="$RUNNER_TEMP/domchat"
+          install -d "$root/DEBIAN" "$root/usr/lib/domchat" "$root/usr/bin"
+          install -m 0644 server/server.py "$root/usr/lib/domchat/server.py"
+          install -m 0644 desktop/domchat.py "$root/usr/lib/domchat/domchat.py"
+          install -m 0755 desktop/domchat "$root/usr/bin/domchat"
+          printf '%s\n' 'Package: domchat' 'Version: 1.0.0' 'Section: net' 'Priority: optional' 'Architecture: all' 'Depends: python3, python3-tk, python3-websocket, python3-websockets' 'Maintainer: DomChat Project' 'Description: Local Wi-Fi messenger for Android and Debian' > "$root/DEBIAN/control"
+          dpkg-deb --build --root-owner-group "$root" "$RUNNER_TEMP/domchat.deb"
+      - uses: actions/upload-artifact@v4
         with:
-          name: DomChat-Lite-debian-desktop
-          path: ${{ runner.temp }}/domchat-lite.deb
+          name: DomChat-Debian-DEB
+          path: ${{ runner.temp }}/domchat.deb
           if-no-files-found: error
           retention-days: 14
