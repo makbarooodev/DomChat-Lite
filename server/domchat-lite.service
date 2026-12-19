@@ -1,0 +1,20 @@
+[Unit]
+Description=DomChat Lite LAN Chat Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=domchat
+Group=domchat
+WorkingDirectory=/var/lib/domchat-lite
+ExecStart=/usr/bin/python3 /opt/domchat-lite/server.py
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ReadWritePaths=/var/lib/domchat-lite
+
+[Install]
+WantedBy=multi-user.target
