@@ -7,14 +7,18 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-APP_DIR="/opt/domchat-lite"
+APP_DIR="/usr/lib/domchat-lite"
 DATA_DIR="/var/lib/domchat-lite"
 
 apt-get update
 apt-get install -y python3
 
+if ! getent group domchat >/dev/null 2>&1; then
+  groupadd --system domchat
+fi
+
 if ! id domchat >/dev/null 2>&1; then
-  useradd --system --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin domchat
+  useradd --system --gid domchat --home-dir "$DATA_DIR" --no-create-home --shell /usr/sbin/nologin domchat
 fi
 
 install -d -o root -g root -m 0755 "$APP_DIR"
