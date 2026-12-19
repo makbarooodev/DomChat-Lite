@@ -2,7 +2,7 @@ name: Build DomChat Lite
 
 on:
   push:
-    branches: [main]
+    branches: [main, debian-desktop-chat]
   workflow_dispatch:
 
 permissions:
@@ -35,7 +35,7 @@ jobs:
           retention-days: 14
 
   debian:
-    name: Build Debian server package
+    name: Build Debian desktop application
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -43,23 +43,28 @@ jobs:
       - name: Build .deb package
         run: |
           set -euo pipefail
-          PACKAGE_ROOT="$RUNNER_TEMP/domchat-lite-server"
+          PACKAGE_ROOT="$RUNNER_TEMP/domchat-lite"
           install -d "$PACKAGE_ROOT/DEBIAN"
           install -d "$PACKAGE_ROOT/usr/lib/domchat-lite"
+          install -d "$PACKAGE_ROOT/usr/bin"
+          install -d "$PACKAGE_ROOT/usr/share/applications"
           install -d "$PACKAGE_ROOT/lib/systemd/system"
           install -m 0644 server/server.py "$PACKAGE_ROOT/usr/lib/domchat-lite/server.py"
+          install -m 0644 desktop/domchat.py "$PACKAGE_ROOT/usr/lib/domchat-lite/domchat.py"
+          install -m 0755 desktop/domchat-lite "$PACKAGE_ROOT/usr/bin/domchat-lite"
+          install -m 0644 desktop/domchat-lite.desktop "$PACKAGE_ROOT/usr/share/applications/domchat-lite.desktop"
           install -m 0644 server/domchat-lite.service "$PACKAGE_ROOT/lib/systemd/system/domchat-lite.service"
           cat > "$PACKAGE_ROOT/DEBIAN/control" <<'EOF'
-          Package: domchat-lite-server
-          Version: 1.0.0
+          Package: domchat-lite
+          Version: 1.1.0
           Section: net
           Priority: optional
           Architecture: all
-          Depends: python3, systemd
+          Depends: python3, python3-tk, systemd
           Maintainer: DomChat Lite Project <noreply@github.com>
-          Description: DomChat Lite LAN chat server
-           Python and SQLite server for the DomChat Lite Android client.
-           Discovers servers over UDP and exchanges messages over TCP.
+          Description: DomChat Lite LAN desktop chat application
+           Desktop messenger for Debian with automatic LAN discovery.
+           Includes the local message service and shared SQLite history.
           EOF
           cat > "$PACKAGE_ROOT/DEBIAN/postinst" <<'EOF'
           #!/bin/sh
@@ -98,13 +103,13 @@ jobs:
           exit 0
           EOF
           chmod 0755 "$PACKAGE_ROOT/DEBIAN/postinst" "$PACKAGE_ROOT/DEBIAN/prerm" "$PACKAGE_ROOT/DEBIAN/postrm"
-          dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$RUNNER_TEMP/domchat-lite-server.deb"
-          dpkg-deb --info "$RUNNER_TEMP/domchat-lite-server.deb"
-          dpkg-deb --contents "$RUNNER_TEMP/domchat-lite-server.deb"
-      - name: Upload Debian package artifact
+          dpkg-deb --build --root-owner-group "$PACKAGE_ROOT" "$RUNNER_TEMP/domchat-lite.deb"
+          dpkg-deb --info "$RUNNER_TEMP/domchat-lite.deb"
+          dpkg-deb --contents "$RUNNER_TEMP/domchat-lite.deb"
+      - name: Upload Debian desktop package
         uses: actions/upload-artifact@v4
         with:
-          name: DomChat-Lite-server-deb
-          path: ${{ runner.temp }}/domchat-lite-server.deb
+          name: DomChat-Lite-debian-desktop
+          path: ${{ runner.temp }}/domchat-lite.deb
           if-no-files-found: error
           retention-days: 14
