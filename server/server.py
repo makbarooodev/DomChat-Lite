@@ -40,6 +40,8 @@ def read_exact(conn, size):
 
 def send_json(conn, payload):
     raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    if len(raw) > MAX_FRAME:
+        raise ValueError("response too large")
     conn.sendall(struct.pack(">I", len(raw)) + raw)
 
 def handle_client(conn, addr):
@@ -53,7 +55,7 @@ def handle_client(conn, addr):
             if request_type == "history":
                 with sqlite3.connect(DB) as db:
                     rows = db.execute(
-                        "SELECT id, sender, body, timestamp FROM messages ORDER BY timestamp DESC LIMIT 500"
+                        "SELECT id, sender, body, timestamp FROM messages ORDER BY timestamp DESC LIMIT 12"
                     ).fetchall()
                 messages = [
                     {"id": row[0], "sender": row[1], "text": row[2], "timestamp": row[3]}
