@@ -10,7 +10,7 @@ CHAT_PORT=36533
 MAX_FRAME=18*1024*1024
 MAX_FILE=12*1024*1024
 BG="#10111a"; PANEL="#191b29"; TEXT="#f5f4ff"; MUTED="#9b9bb3"
-PURPLE="#8b5cf6"; INCOMING="#242638"; OUTGOING="#5636a6"
+PURPLE="#8b5cf6"
 
 class DomChatApp:
     def __init__(self,root):
@@ -24,6 +24,7 @@ class DomChatApp:
         self.messages_by_id={}
         self.events=queue.Queue()
         self.refresh_running=False
+        self.discover_running=False
         self.downloads=Path.home()/"Downloads"/"DomChat Lite"
         self.downloads.mkdir(parents=True,exist_ok=True)
         self.build_ui()
@@ -42,19 +43,19 @@ class DomChatApp:
 
         area=tk.Frame(self.root,bg=BG,padx=18,pady=14)
         area.pack(fill="both",expand=True)
-        self.chat= tk.Text(area,wrap="word",state="disabled",bg=BG,fg=TEXT,
+        self.chat=tk.Text(area,wrap="word",state="disabled",bg=BG,fg=TEXT,
             insertbackground=TEXT,relief="flat",borderwidth=0,padx=8,pady=8,
             font=("TkDefaultFont",11),spacing1=3,spacing3=5)
         scroll=ttk.Scrollbar(area,orient="vertical",command=self.chat.yview)
         self.chat.configure(yscrollcommand=scroll.set)
         self.chat.pack(side="left",fill="both",expand=True)
         scroll.pack(side="right",fill="y")
-        self.chat.tag_configure("incoming",background=INCOMING,foreground=TEXT,
-            lmargin1=12,lmargin2=12,rmargin=150,spacing1=7,spacing3=7)
-        self.chat.tag_configure("outgoing",background=OUTGOING,foreground=TEXT,
-            lmargin1=150,lmargin2=150,rmargin=12,spacing1=7,spacing3=7)
+        self.chat.tag_configure("incoming",foreground=TEXT,
+            lmargin1=12,lmargin2=12,rmargin=150,spacing1=4,spacing3=4,justify="left")
+        self.chat.tag_configure("outgoing",foreground=TEXT,
+            lmargin1=150,lmargin2=150,rmargin=12,spacing1=4,spacing3=4,justify="right")
         self.chat.tag_configure("sender",foreground="#c4b5fd",font=("TkDefaultFont",9,"bold"))
-        self.chat.tag_configure("time",foreground="#c4b5fd",font=("TkDefaultFont",8))
+        self.chat.tag_configure("time",foreground="#77758b",font=("TkDefaultFont",8))
         self.chat.tag_configure("empty",foreground=MUTED,justify="center")
 
         compose=tk.Frame(self.root,bg=PANEL,padx=14,pady=12)
@@ -69,7 +70,7 @@ class DomChatApp:
             fg=TEXT,relief="flat",padx=10,pady=9)
         menu=tk.Menu(self.face_button,tearoff=0,bg="#25283a",fg=TEXT,
             activebackground=PURPLE,activeforeground="white")
-        for face in (":)",":D",";)","<3",":(",":P","B)","o_O","^_^"):
+        for face in (":)",":D",";)", "<3",":(",":P","B)","o_O","^_^"):
             menu.add_command(label=face,command=lambda value=face:self.add_emoji(value))
         self.face_button.configure(menu=menu)
         self.face_button.pack(side="left",padx=4)
@@ -108,6 +109,8 @@ class DomChatApp:
             return json.loads(self.read_exact(conn,size).decode("utf-8"))
 
     def discover(self):
+        if self.discover_running: return
+        self.discover_running=True
         self.status.config(text="Mencari perangkat LAN...")
         def work():
             found=None
@@ -125,6 +128,7 @@ class DomChatApp:
 
     def set_host(self,host):
         self.host=host
+        self.discover_running=False
         if host:
             self.status.config(text=f"Terhubung • {host}")
             self.refresh()
@@ -132,6 +136,8 @@ class DomChatApp:
             self.status.config(text="Server tidak ditemukan • periksa Wi-Fi")
 
     def refresh_loop(self):
+        if not self.host and not self.discover_running:
+            self.discover()
         self.refresh()
         self.root.after(1500,self.refresh_loop)
 
@@ -146,6 +152,8 @@ class DomChatApp:
                 self.events.put(("history",rows))
             except Exception as exc:
                 self.events.put(("status",f"Gagal memuat chat: {exc}"))
+                if isinstance(exc,(OSError,ConnectionError)):
+                    self.events.put(("connection_lost",None))
             finally:
                 self.events.put(("refresh_done",None))
         threading.Thread(target=work,daemon=True).start()
@@ -157,6 +165,9 @@ class DomChatApp:
                 if kind=="discovered": self.set_host(data)
                 elif kind=="history": self.render(data)
                 elif kind=="status": self.status.config(text=data)
+                elif kind=="connection_lost":
+                    self.host=None
+                    self.status.config(text="Koneksi terputus • mencari ulang...")
                 elif kind=="refresh_done": self.refresh_running=False
                 elif kind=="sent": self.refresh()
                 elif kind=="error": messagebox.showerror("DomChat Lite",data)
@@ -216,6 +227,8 @@ class DomChatApp:
                 self.events.put(("sent",None))
             except Exception as exc:
                 self.events.put(("error",str(exc)))
+                if isinstance(exc,(OSError,ConnectionError)):
+                    self.events.put(("connection_lost",None))
         threading.Thread(target=work,daemon=True).start()
 
     def pick_file(self):
@@ -249,3 +262,4 @@ if __name__=="__main__":
     root=tk.Tk()
     DomChatApp(root)
     root.mainloop()
+}
