@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=DomChat Lite
+Comment=Chat with devices on your local network
+Exec=/usr/bin/domchat-lite
+Icon=internet-chat
+Terminal=false
+Categories=Network;InstantMessaging;
+StartupNotify=true

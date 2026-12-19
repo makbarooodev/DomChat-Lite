@@ -38,6 +38,12 @@ def read_exact(conn, size):
         size -= len(chunk)
     return b"".join(chunks)
 
+def send_json(conn, payload):
+    raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    if len(raw) > MAX_FRAME:
+        raise ValueError("response too large")
+    conn.sendall(struct.pack(">I", len(raw)) + raw)
+
 def handle_client(conn, addr):
     with conn:
         try:
@@ -45,7 +51,20 @@ def handle_client(conn, addr):
             if not 1 <= size <= MAX_FRAME:
                 return
             payload = json.loads(read_exact(conn, size).decode("utf-8"))
-            if payload.get("type") != "message":
+            request_type = payload.get("type")
+            if request_type == "history":
+                with sqlite3.connect(DB) as db:
+                    rows = db.execute(
+                        "SELECT id, sender, body, timestamp FROM messages ORDER BY timestamp DESC LIMIT 12"
+                    ).fetchall()
+                messages = [
+                    {"id": row[0], "sender": row[1], "text": row[2], "timestamp": row[3]}
+                    for row in reversed(rows)
+                ]
+                send_json(conn, {"type": "history", "messages": messages})
+                return
+            if request_type != "message":
+                send_json(conn, {"type": "error", "error": "unsupported request"})
                 return
             msg = {
                 "id": str(payload.get("id") or uuid.uuid4()),
@@ -54,12 +73,12 @@ def handle_client(conn, addr):
                 "timestamp": int(payload.get("timestamp") or time.time() * 1000),
             }
             if not msg["text"].strip():
+                send_json(conn, {"type": "error", "error": "empty message"})
                 return
             with sqlite3.connect(DB) as db:
                 db.execute("INSERT OR IGNORE INTO messages VALUES (?, ?, ?, ?)",
                            (msg["id"], msg["sender"], msg["text"], msg["timestamp"]))
-            raw = json.dumps(msg, ensure_ascii=False).encode("utf-8")
-            conn.sendall(struct.pack(">I", len(raw)) + raw)
+            send_json(conn, msg)
         except Exception as exc:
             print(f"Client {addr}: {exc}")
 
